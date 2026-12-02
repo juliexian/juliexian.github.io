@@ -1,0 +1,32 @@
+---
+title: "Talks"
+---
+
+## 2026
+
+- An integrated histopathology and spatial transcriptomics approach resolves spatial niches and cellular signaling patterns in the tumor microenvironment of pilocytic astrocytoma. Convergence Conversations, Sidney Kimmel Cancer Center. Baltimore, MD.
+- Serial spatial transcriptomic analyses capture cellular niches in neoadjuvant immune checkpoint inhibition in resectable gastroesophageal cancer. UAD Clinical and Translational Meeting, Sidney Kimmel Cancer Center. Baltimore, MD.
+- Epigenetic biomarkers of brain injury in critically ill children on extracorporeal membrane oxygenation (ECMO). Society of Critical Care Medicine 2026 Critical Care Congress. Chicago, IL.
+
+## 2025
+
+- Epigenetic biomarkers of brain injury in critically ill children on extracorporeal membrane oxygenation (ECMO). Johns Hopkins Anesthesiology and Critical Care Medicine. Baltimore, MD.
+
+## 2024
+
+- Assessing the clinical and treatment landscape of genetic epilepsies through 3,760 individuals. American Academy of Neurology Annual Meeting. Denver, CO.
+
+## 2023
+
+- Reconstructing the natural history of *SYNGAP1*-related disorders through data integration. 2023 *SYNGAP1* Scientific Conference. Orlando, FL.
+- Virtual clinical trials and seizure prediction in *STXBP1*-related disorders. First Annual European *STXBP1* Summit and Research Roundtable. Milan, Italy.
+
+## 2022
+
+- Longitudinal phenotypes in genetic epilepsies: Reconstructing natural histories from electronic medical records. Translating Advancements in Research to Genetic Epilepsy Therapy (TARGETing) Epilepsy Conference, St. Jude Children's Research Hospital. Memphis, TN.
+- A natural history study of *STXBP1*-related disorders: 259,265 phenotypic footprints reconstructed from medical records. *STXBP1* 2022 Annual Investigator's Meeting. Philadelphia, PA.
+- Leveraging computational approaches to assess neurodevelopmental disorders. Communication Within the Curriculum, University of Pennsylvania. Philadelphia, PA.
+
+## 2021
+
+- Assessing the landscape of *STXBP1*-related disorders. American Epilepsy Society Annual Meeting. Chicago, IL.

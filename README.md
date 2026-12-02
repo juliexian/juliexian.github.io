@@ -10,6 +10,7 @@ Personal academic site built with [Quarto](https://quarto.org). Pushing to `main
 | Publications (shared with the CV) | `_includes/papers.md`, `_includes/abstracts.md` |
 | Updates | `updates.qmd` |
 | CV page | `cv.qmd`, and replace the PDF as below |
+| Talks | `talks.qmd` |
 | Photo, role, links, email | `_includes/profile.html` |
 | Menu | `_quarto.yml` |
 | Colors | `theme-dark.scss`, `theme-light.scss` |

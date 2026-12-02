@@ -22,6 +22,8 @@ website:
         href: updates.qmd
       - text: CV
         href: cv.qmd
+      - text: Talks
+        href: talks.qmd
       - text: Blog
         href: blog.qmd
 
