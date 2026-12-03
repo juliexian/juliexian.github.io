@@ -17,3 +17,7 @@ rsconnect/
 *.key
 
 **/*.quarto_ipynb
+
+# Draft posts: datasets and local previews never go to git
+/_drafts/**/data/
+/_drafts/**/preview/
