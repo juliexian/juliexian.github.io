@@ -1,0 +1,5 @@
+# Downloaded datasets stay local (large, and FLEX is unpublished lab data)
+data/
+# Rendered site preview and temporary files from make_post.sh
+preview/
+.last-run.ipynb
