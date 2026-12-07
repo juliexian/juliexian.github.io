@@ -1,0 +1,8 @@
+# Opens a pull request when an Action used by publish.yml has a newer release,
+# keeping the pinned commit hashes current. Review and merge it like any change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

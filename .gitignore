@@ -26,3 +26,6 @@ rsconnect/
 # To publish a post, move it into posts/ and un-ignore its figure folder.
 /_drafts/
 /assets/blog/
+
+# Private maintenance notes (local only)
+/MAINTAINING.md
