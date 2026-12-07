@@ -10,4 +10,3 @@ listing:
   fields: [date, title, description]
 ---
 
-First post coming soon.
