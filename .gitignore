@@ -21,3 +21,8 @@ rsconnect/
 # Draft posts: datasets and local previews never go to git
 /_drafts/**/data/
 /_drafts/**/preview/
+
+# Unpublished blog work stays local: drafts and their figures.
+# To publish a post, move it into posts/ and un-ignore its figure folder.
+/_drafts/
+/assets/blog/

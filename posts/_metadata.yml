@@ -1,0 +1,4 @@
+# Applies to every post in posts/ (merged with each post's own front matter).
+format:
+  html:
+    css: ../blog-post.css

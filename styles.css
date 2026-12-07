@@ -92,3 +92,13 @@ main.content blockquote p:last-child { margin-bottom: 0; }
   body { padding-left: 260px; }
   #quarto-header { left: 260px; }
 }
+
+/* Blog listing: plain block layout (no page grid), so the column can run right to 3rem from the
+   window edge. The left inset lines its edge up with the other pages; post summaries are smaller. */
+.blog-page #quarto-content, .blog-page #quarto-document-content, .blog-page #quarto-document-content .page-columns { display: block; max-width: none; }
+.blog-page #quarto-document-content, .blog-page .site-footer { box-sizing: border-box; max-width: 1240px; margin-left: 51px; margin-right: 3rem; }
+@media (min-width: 992px) { .blog-page #quarto-document-content, .blog-page .site-footer { margin-left: 121px; } }
+@media (max-width: 767.98px) { .blog-page #quarto-document-content, .blog-page .site-footer { margin-left: 1.5rem; margin-right: 1.5rem; } }
+.blog-page div.quarto-post .metadata { flex: 0 0 6.5rem; }
+.blog-page div.quarto-post .body { flex: 1 1 0; }
+.blog-page div.quarto-post .listing-description { font-size: 0.875rem; line-height: 1.6; }

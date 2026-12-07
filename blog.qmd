@@ -1,5 +1,7 @@
 ---
 title: "Blog"
+# Wider column for the post list (styles.css, "Blog listing").
+body-classes: blog-page
 listing:
   contents: posts
   sort: "date desc"

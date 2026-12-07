@@ -1,0 +1,24 @@
+/* Blog posts only (linked from posts/_metadata.yml): slightly smaller text than the rest of the site. */
+main.content { font-size: 0.9375rem; }
+
+/* Folded code blocks (<details class="post-code">), closed by default. */
+.post-code { margin: 0.5rem 0 1.5rem; }
+.post-code > summary { cursor: pointer; font-weight: 600; }
+
+/* Plain-text blocks inside folds (environment list) styled like the code blocks above them. */
+.post-code pre.text { background-color: rgba(233, 236, 239, 0.65); border: 1px solid rgba(233, 236, 239, 0.65); border-radius: 0.25rem; padding: 0.4rem 0.6rem; }
+/* Dark mode: dark panels for folded code, so light syntax colours stay readable. */
+body.quarto-dark .post-code div.sourceCode,
+body.quarto-dark .post-code pre.text { background-color: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.10); }
+
+/* Section headings: bold, at the size of the body text. */
+main.content h2 { font-family: inherit; font-size: 1em; font-weight: 700; margin: 2rem 0 0.75rem; }
+
+/* Smaller text in folded code. */
+.post-code pre { font-size: 0.75rem; }
+
+/* Posts: no profile sidebar, so the post itself takes the page. */
+.profile { display: none; }
+@media (min-width: 768px) { body { padding-left: 0; } #quarto-header { left: 0; } }
+/* Small-print notes (e.g. under a figure). */
+.small-note { font-size: 0.8125rem; line-height: 1.5; opacity: 0.85; margin-top: -0.5rem; }
