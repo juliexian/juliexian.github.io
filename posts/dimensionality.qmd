@@ -14,6 +14,9 @@ format:
 ```{=html}
 <style>.wide-post #quarto-content { max-width: none; }
 .wide-post main p, .wide-post main li { text-align: justify; }</style>
+<script>/* make web addresses in code comments clickable */
+document.addEventListener("DOMContentLoaded", () => document.querySelectorAll(".post-code span.co").forEach(c => {
+  c.innerHTML = c.innerHTML.replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" style="color: inherit; text-decoration: underline;">${u}</a>`); }));</script>
 ```
 
 ## Dimensions
@@ -46,6 +49,7 @@ cells["kept"] = qc_keep(cells)
 plot_celltypes(cells, DATA, out="atera-celltypes")
 
 # Full script: code/dimensionality/atera_celltypes.py
+# Repository: https://github.com/juliexian/juliexian.github.io.git
 ```
 
 ```{=html}
