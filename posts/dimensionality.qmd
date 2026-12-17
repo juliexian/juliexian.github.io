@@ -1,0 +1,801 @@
+---
+title: "Dimensionality"
+# The description is the blog-listing subtitle and the italic subtitle under the post's title.
+description: "A brief post on dimensionality, in the context of exploring variation in spatially resolved gene expression and histology features…"
+date: 2026-12-17
+page-layout: full
+body-classes: wide-post
+format:
+  html:
+    html-math-method: mathml
+    code-copy: true
+---
+
+```{=html}
+<style>.wide-post #quarto-content { max-width: none; }
+.wide-post main p, .wide-post main li { text-align: justify; }</style>
+```
+
+## Dimensions
+
+In my [previous post](https://juliexian.github.io/posts/mstp-retreat-2026.html), I wrote about the different dimensions of research. Here, I'll begin to explore one that has become central to my current focus in the lab, that is, making sense of high-dimensional data–namely, spatial transcriptomics, which maps gene expression at the single-cell resolution, and digitized pathology, which in my efforts focuses on H&E-stained images. Both data types capture complementary dimensions of tissue architecture.
+
+In this post, I will first aim to build a foundation for answering my central question: **how does spatial variation in gene expression relate to spatial variation in histological features?** Conceptualizing, writing, and editing this post took a lot more hours than I anticipated, and there are many points I ended up leaving out to keep it concise but will aim to bring up in future posts. Instead, I'll summarize a few main takeaways. Concepts are motivated by [Uthsav Chitra's](https://chitra-lab.github.io/research/) single-cell and spatial genomics course and applied to the recently published 10x Genomics Atera spatial transcriptomics kidney dataset, which profiles the whole transcriptome (>18k genes) at subcellular resolution (and which I have been meaning to explore further).
+
+## The data
+
+This [publicly available](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-nd-kidney) human FFPE kidney dataset consists of paired Atera Human Whole Transcriptome Assay gene-expression profiling with (spatially co-registered) high-resolution H&E histology of the same tissue section. Provided pan-human Azimuth reference annotations will be used for cell-types.
+
+Histopathology model weights (used later in this post) are also [publicly available](https://huggingface.co/MahmoodLab/UNI2-h).
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+DATA = "data/atera-kidney"
+
+# Cell table: gene counts, cell centroids (µm) and 10x's pan-human Azimuth labels
+g, X, cells = load_cells(DATA)
+
+# QC: drop cells more than 3 MADs below the median of log transcripts or log genes per cell
+cells["kept"] = qc_keep(cells)
+
+# H&E and cell types on the cell segmentation: whole tissue and a 1 mm zoom
+plot_celltypes(cells, DATA, out="atera-celltypes")
+
+# Full script: code/dimensionality/atera_celltypes.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-celltypes-light.png){fig-alt="Top: the whole kidney section as an H&E image and as the Atera cell segmentation coloured by cell type. Bottom: the same 1 mm square region in both (a line joins the box on the H&E to its zoom), where proximal tubules, loops of Henle, distal tubules and glomeruli can be matched cell by cell, with the cell-type legend beside them." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-celltypes-dark.png){fig-alt="Top: the whole kidney section as an H&E image and as the Atera cell segmentation coloured by cell type. Bottom: the same 1 mm square region in both (a line joins the box on the H&E to its zoom), where proximal tubules, loops of Henle, distal tubules and glomeruli can be matched cell by cell, with the cell-type legend beside them." width="76%"}
+:::
+
+## The rationale and starting with Atera: dimensionality reduction for gene expression data
+
+We can now capture spatially resolved gene expression across the whole transcriptome at single-cell resolution. However, although each cell is measured across 18k genes, gene expression is highly correlated (shared cell lineage identity and state, coordinated functions and pathway regulation). As such, the cells' meaningful biological variation is typically captured by far fewer dimensions. This motivates the question of: how can we describe this variation?
+
+Dimensionality reduction methods summarize these correlated measurements while retaining primary axes of variation. PCA is a commonly applied technique that does this by transforming gene expression into orthogonal principal components (PCs), each representing a weighted combination of genes, capturing as much remaining variation as possible.
+
+However, PCs may reflect biological and/or technical sources of variation. For e.g., in gene expression data, a zero count may be a true biological zero (the gene is not expressed) or a sampling zero (incomplete transcript capture or decoding, or expression below the detection threshold). When technical artifacts dominate the apparent structure of the data, this can obscure meaningful biological differences.
+
+## GLM-PCA and approximation with Pearson's residuals
+
+In [Townes et al. 2019](https://doi.org/10.1186/s13059-019-1861-6), the authors demonstrate that standard PCA can be strongly influenced by high sparsity and technical variation. They instead propose a principled alternative: GLM-PCA, which models observed UMI counts with a generalized linear model, using a low-dimensional latent structure to capture patterns of gene expression.
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Transcripts and genes detected per QC-kept cell, and the share of cells that detect each gene
+kept = cells[cells.kept].reset_index(drop=True)
+Xk = X[cells.kept.values].tocsc()
+genes = g["var/feature_name"][:][categorical(g["var/feature_type"]) == "Gene Expression"]
+
+det_frac = Xk.getnnz(axis=0) / Xk.shape[0]                      # fraction of cells with at least one count
+
+plot_transcript_counts(kept, det_frac, out="atera-zeros")
+
+# Full script: code/dimensionality/atera_zeros.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-zeros-light.png){fig-alt="Three histograms of the QC-kept Atera cells: transcripts per cell (median 1,629), genes detected per cell (median 1,242), and, across all 18,049 genes, the percent of cells in which each gene is detected: most genes are detected in only a few percent of cells." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-zeros-dark.png){fig-alt="Three histograms of the QC-kept Atera cells: transcripts per cell (median 1,629), genes detected per cell (median 1,242), and, across all 18,049 genes, the percent of cells in which each gene is detected: most genes are detected in only a few percent of cells." width="76%"}
+:::
+
+For GLM-PCA, the choice of count distribution is important. The Poisson distribution is a natural starting point for modeling count data: it describes the number of events observed in a fixed interval, with the expected count determining the variance. However, a key assumption in this model is that a gene's variance is equal to its mean but typically, single cell counts show additional variability, or overdispersion. A negative binomial (NB) model addresses this, including an additional dispersion parameter, allowing variance to exceed the mean and often providing a better fit to single-cell counts.
+
+GLM-PCA assumes that the matrix of expected gene proportions across cells, $\Pi$, has a low-dimensional structure on the log scale that can be approximated by the product of two lower-rank matrices, $U$ and $V$, such that $\log \Pi \approx UV^\top$. It estimates this structure while modeling how the observed counts arise—for e.g., under Poisson or NB likelihood. However, this can be computationally intensive.
+
+Pearson residuals offer a faster approximation. For each gene in each cell, we can quantify how much the observed count differs from the count expected under a baseline model, scaled by its expected variability. The residual matrix therefore captures counts that are unexpectedly high or low. Applying standard PCA to this matrix can reveal the dominant patterns of variation without fitting the full GLM-PCA model.
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Per-gene mean and variance of raw counts across QC-kept cells
+mean = np.asarray(Xk.mean(axis=0)).ravel()
+var = np.asarray(Xk.power(2).mean(axis=0)).ravel() - mean ** 2
+
+# NB dispersion by method of moments: variance = mean + mean²/θ, so θ = mean² / (variance − mean);
+# median over genes with mean > 0.01 (raw counts, so θ also absorbs cell-to-cell differences in transcript count)
+use = (mean > 0.01) & (var > mean)
+theta = np.median(mean[use] ** 2 / (var[use] - mean[use]))
+
+plot_mean_variance(mean, var, theta, out="atera-mean-variance")
+
+# Full script: code/dimensionality/atera_mean_variance.py
+```
+
+```{=html}
+</details>
+```
+
+:::::: {.columns style="width: 76%;"}
+::::: {.column width="46%"}
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-mean-variance-light.png){fig-alt="Log-log scatter of each gene's mean against its variance of raw counts. Low-mean genes sit on the Poisson line (variance equals mean); higher-mean genes rise above it and follow the negative binomial curve." width="100%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-mean-variance-dark.png){fig-alt="Log-log scatter of each gene's mean against its variance of raw counts. Low-mean genes sit on the Poisson line (variance equals mean); higher-mean genes rise above it and follow the negative binomial curve." width="100%"}
+:::
+:::::
+::::: {.column width="4%"}
+:::::
+::::: {.column style="width: 50%; align-self: center;"}
+::: {.small-note}
+**Variance assumption and Pearson residual under each model.** The Pearson residual is the difference between an observed count $Y_{ig}$ and its expected value $\mu_{ig}$, in standard-deviation units.
+
+| Model | Variance assumption | Pearson residual |
+|:--|:--|:--|
+| Poisson | $\mathrm{Var}(Y_{ig}) = \mu_{ig}$ | $r_{ig}^{(P)} = \dfrac{Y_{ig} - \mu_{ig}}{\sqrt{\mu_{ig}}}$ |
+| Negative binomial | $\mathrm{Var}(Y_{ig}) = \mu_{ig} + \phi_g \mu_{ig}^2$ | $r_{ig}^{(NB)} = \dfrac{Y_{ig} - \mu_{ig}}{\sqrt{\mu_{ig} + \phi_g \mu_{ig}^2}}$ |
+:::
+:::::
+::::::
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Null model with no cell-type structure: every cell expresses gene g at the same share p_g of its transcripts,
+# so the expected count is mu_ig = N_i * p_g (N_i = transcripts in cell i, over all genes)
+N = kept.n_count.values.astype(np.float64)
+p = np.asarray(Xk.sum(axis=0)).ravel() / N.sum()
+THETA = 100       # NB dispersion shared by all genes (phi = 1/theta = 0.01)
+CLIP = np.sqrt(len(kept))
+
+def pearson_residuals(Y, N, p, theta=np.inf):
+    """(observed - expected) / SD under Poisson (theta = inf) or NB(theta); Y is dense cells x genes.
+    Residuals are clipped at +/- sqrt(number of cells)."""
+    mu = N[:, None] * p[None, :]
+    r = (Y - mu) / np.sqrt(mu + mu ** 2 / theta)
+    return np.clip(r, -CLIP, CLIP)
+
+# Full script: code/dimensionality/atera_pearson_residuals.py
+```
+
+```{=html}
+</details>
+```
+
+## Application of GLM-PCA
+
+For this kidney dataset, I will apply NB GLM-PCA, approximated with Pearson residuals ie I will do standard PCA on the NB Pearson residuals of the 2,000 most variable genes.
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# 2,000 highly variable genes (Seurat v3 method, on raw counts). The log-normalized copy is kept for NMF later.
+a = ad.AnnData(Xk.tocsr(), obs=kept)
+a.var_names = genes
+a.layers["counts"] = a.X.copy()
+sc.pp.normalize_total(a, target_sum=kept.n_count.median())
+sc.pp.log1p(a)
+sc.pp.highly_variable_genes(a, n_top_genes=2000, flavor="seurat_v3", layer="counts")
+hvg = np.flatnonzero(a.var.highly_variable.values)
+hv_names = genes[hvg]
+
+# Approximate NB GLM-PCA: PCA of the NB Pearson residuals of these genes (same null model and theta as above)
+P, V, var_ratio = residual_pca(Xk[:, hvg].tocsr(), N, p[hvg], lambda Y, N, p: pearson_residuals(Y, N, p, THETA))
+
+# Signs are arbitrary: PC1 positive in proximal-tubule cells
+P, V = orient(P, V, positive_in=(kept.azimuth == PT).values)
+
+# Full script: code/dimensionality/atera_pearson_pca.py
+
+# Share of the total residual variance captured by each of the first 50 PCs
+plot_scree(var_ratio, "Expression: NB Pearson-residual PCA", out="atera-pr-scree")
+
+# Full script: code/dimensionality/atera_pr_scree.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-pr-scree-light.png){fig-alt="Scree plot of the NB Pearson-residual PCA of the 2,000 most variable genes. (a) Percent of total residual variance per PC: PC1 explains 4.4% and PC2 3.5%, then the bars decline gradually. (b) Cumulative percent: 23% by PC10 and 44% by PC50." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-pr-scree-dark.png){fig-alt="Scree plot of the NB Pearson-residual PCA of the 2,000 most variable genes. (a) Percent of total residual variance per PC: PC1 explains 4.4% and PC2 3.5%, then the bars decline gradually. (b) Cumulative percent: 23% by PC10 and 44% by PC50." width="76%"}
+:::
+
+How well does this model capture cell-type structure vs how strongly are the PCs associated with technical sources of variation?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Fraction of genes with zero counts in each cell
+kept["zero_frac"] = 1 - kept.n_feature / Xk.shape[1]
+
+# UMAP of all cells from their 50 PC scores (15 nearest neighbours), for a nonlinear view of the same space
+u = ad.AnnData(np.zeros((len(kept), 0), np.float32), obsm={"X_pca": P})
+sc.pp.neighbors(u, n_neighbors=15, use_rep="X_pca", random_state=0)
+sc.tl.umap(u, random_state=0)
+U = u.obsm["X_umap"]
+
+# Top row UMAP, bottom row PC1 vs PC2; cells coloured by cell type, zero fraction and transcripts per cell
+plot_pc12_umap(P, U, kept, out="atera-pr-pcs", var=var_ratio)
+
+# Full script: code/dimensionality/atera_pr_scatter.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-pr-pcs-light.png){fig-alt="Two rows of three scatter plots of 40,000 random cells, coloured by cell type, by the fraction of genes with zero counts, and by log10 transcripts per cell. Top row: a UMAP of the 50 PCs of the NB Pearson-residual PCA, where the cell types occupy distinct regions. Bottom row: PC1 against PC2; proximal-tubule cells extend along positive PC1, loop of Henle and distal tubule cells along positive PC2, and podocytes, vascular and stromal cells along negative PC1 and PC2." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-pr-pcs-dark.png){fig-alt="Two rows of three scatter plots of 40,000 random cells, coloured by cell type, by the fraction of genes with zero counts, and by log10 transcripts per cell. Top row: a UMAP of the 50 PCs of the NB Pearson-residual PCA, where the cell types occupy distinct regions. Bottom row: PC1 against PC2; proximal-tubule cells extend along positive PC1, loop of Henle and distal tubule cells along positive PC2, and podocytes, vascular and stromal cells along negative PC1 and PC2." width="76%"}
+:::
+
+::: {.small-note}
+Trialed but not shown here: standard PCA, Poisson GLM-PCA, and NB GLM-PCA all seemed to largely agree on the leading components in this dataset, and all models were able to well delineate cell-types, particularly the proximal-tubule cells.
+:::
+
+PC1 separates proximal-tubule cells from the rest of the tissue, while PC2 separates the loop of Henle and distal tubule. Transcripts per cell and zero fraction are only weakly correlated with PC1 (Spearman ρ = 0.15 and −0.16) and PC2 (0.09 and −0.12); the association is strongest for PC3 (not shown, ρ = −0.41 and 0.40). However, cell-type can also explain variation in transcript counts: e.g., larger sized cells, cells with more RNA content, or states with increased gene expression. For this dataset, PC1 explains only 4.4% of the total variance and PC2 3.5%; the first 10 PCs explain about 23%, and the first 50 explain about 44%. Thus, transcriptomic variation is spread across many components.
+
+Which genes drive PC1? Its loadings give each gene's weight along this axis:
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# For each of the 2,000 genes, the cell type with the highest mean log-normalized expression
+label = celltype_labels(kept)
+expr = pd.DataFrame(a.X[:, hvg].toarray(), columns=hv_names).groupby(label).mean().drop(index="Unannotated")
+top_type = expr.idxmax()
+
+# The genes that pull hardest in each direction along PC1
+o = np.argsort(V[:, 0])
+# Left: the loadings; right: each cell's PC1 score against its transcripts per cell, coloured by cell type
+plot_pc_loadings(V[:, 0], hv_names, top_type, out="atera-pc1-loadings", n=15, scores=P[:, 0],
+                 n_count=kept.n_count.values, cells=kept, rho=spearmanr(P[:, 0], kept.n_count).statistic)
+
+# Full script: code/dimensionality/atera_pc1_loadings.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-pc1-loadings-light.png){fig-alt="Left: vertical bar chart of the 15 most positive (left) and 15 most negative (right) gene loadings on PC1, each bar coloured by the cell type with the highest mean expression of that gene. All 15 positive genes, led by PCK1, ANPEP, ALDOB and SLC5A12, are highest in proximal tubule. The negative genes, led by TAGLN, PODXL and TPM2, are highest in vascular smooth muscle cells, podocytes, fibroblasts, pericytes and endothelial cells. Right: scatter plot of 40,000 random cells, PC1 score against log10 transcripts per cell, coloured by cell type; proximal-tubule cells extend to high PC1 across the range of transcript counts (Spearman ρ = 0.15)." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-pc1-loadings-dark.png){fig-alt="Left: vertical bar chart of the 15 most positive (left) and 15 most negative (right) gene loadings on PC1, each bar coloured by the cell type with the highest mean expression of that gene. All 15 positive genes, led by PCK1, ANPEP, ALDOB and SLC5A12, are highest in proximal tubule. The negative genes, led by TAGLN, PODXL and TPM2, are highest in vascular smooth muscle cells, podocytes, fibroblasts, pericytes and endothelial cells. Right: scatter plot of 40,000 random cells, PC1 score against log10 transcripts per cell, coloured by cell type; proximal-tubule cells extend to high PC1 across the range of transcript counts (Spearman ρ = 0.15)." width="76%"}
+:::
+
+PC1 appears to contrast proximal-tubule identity with a broader mix of vascular, glomerular, and interstitial cell features. That is, genes with positive loadings for PC1 are associated with a proximal-tubule functional program, marked by the transporter *SLC5A12*, the protein-reuptake receptor *LRP2*, metabolic enzymes including *PCK1*, *ALDOB*, and *BHMT*, and the brush-border peptidase *ANPEP* (CD13). Genes with negative loadings for PC1 have high gene expression across a subset of other non-tubular cell-types.
+
+However, one challenge of applying PCA to gene expression data is interpretability: ideally, the top PCs would group together genes with related functions or shared lineage markers, and the cells with the highest scores would group together cells of a similar type or state. However, PCA loadings can be positive or negative, so they describe a relative direction rather than expression itself. This motivates non-negative matrix factorization (NMF) as an alternative method for dimensionality reduction.
+
+## NMF for gene expression data
+
+NMF approximates the expression matrix as the product of two non-negative matrices, $Y \approx WH$, where $W$ gives each cell's usage of $k$ programs and $H$ gives each program's gene weights. Thus, each cell's expression is modelled as an additive mixture of the $k$ programs. This added constraint of non-negative components is more intuitive for gene expression: a cell can use a program more or less, but it cannot express a negative amount of it.
+
+For NMF, the number of factors, $k$, has to be chosen, and the factorization is not unique: different initializations or numbers of factors can split or merge programs. Often, factors are assessed for stability across repeated runs, as in consensus NMF ([Kotliar et al. 2019](https://doi.org/10.7554/eLife.43803)). Another approach is to assess reconstruction error across values of $k$ and identify the point at which adding additional factors only marginally improves fit ("the elbow").
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# NMF input: log-normalized expression of the same 2,000 genes (non-negative, so not centred or scaled)
+Xn = a[:, a.var.highly_variable].X
+hv_genes = a.var_names[a.var.highly_variable]
+
+# Choosing k (consensus NMF, Kotliar et al. 2019) on 50,000 random cells: for each k, 20 NMF runs from random
+# starts; stability = how consistently the runs find the same k programs, error = relative reconstruction error
+Xs = Xn[np.random.default_rng(0).choice(Xn.shape[0], 50_000, replace=False)]
+ks = list(range(4, 21))
+stability, error = zip(*[consensus_nmf(Xs, k) for k in ks])
+
+plot_nmf_k(ks, stability, error, out="atera-nmf-k", chosen=13)
+
+# Full script: code/dimensionality/atera_nmf_k.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-nmf-k-light.png){fig-alt="Two line plots across k = 4 to 20 factors. (a) Stability, the silhouette score of the clustered programs from 20 NMF runs: highest at k = 4 and 5, lowest at k = 7, then a local peak of 0.87 at k = 13 before dropping. (b) Relative reconstruction error, which falls steadily and flattens after k = 13." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-nmf-k-dark.png){fig-alt="Two line plots across k = 4 to 20 factors. (a) Stability, the silhouette score of the clustered programs from 20 NMF runs: highest at k = 4 and 5, lowest at k = 7, then a local peak of 0.87 at k = 13 before dropping. (b) Relative reconstruction error, which falls steadily and flattens after k = 13." width="76%"}
+:::
+
+For this dataset, stability is highest at k = 4–5, where NMF recovers only the broadest cell groups, and the reconstruction error has no sharp elbow. I chose k = 13, the most stable k above 5 (silhouette 0.87): enough factors to resolve most cell-types and some programs within them.
+
+For k=13, what cell-types use each program?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# NMF on all cells with k = 13: the most stable k above 5, after which more factors barely lower the error.
+# W: cells x factors (how much each cell uses each program); H: factors x genes (each program's gene weights)
+W, H = nmf_programs(Xn, k=13)
+
+# Mean usage per cell type, with each factor's top genes
+plot_nmf_factors(W, H, hv_genes, kept, out="atera-nmf-factors")
+
+# Full script: code/dimensionality/atera_nmf.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-nmf-factors-light.png){fig-alt="Left: heatmap of mean NMF factor usage (columns F1 to F13) for each cell type (rows). Right: a table listing each factor's main cell type and its five top-weighted genes. Most factors are used mainly by one cell type: proximal tubule (F1, F2 and F6), loop of Henle (F3), distal tubule (F4), endothelial cells (F5), fibroblasts (F7 and F8), macrophages (F9), T cells (F10), vascular smooth muscle (F11), intercalated cells (F12) and podocytes (F13)." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-nmf-factors-dark.png){fig-alt="Left: heatmap of mean NMF factor usage (columns F1 to F13) for each cell type (rows). Right: a table listing each factor's main cell type and its five top-weighted genes. Most factors are used mainly by one cell type: proximal tubule (F1, F2 and F6), loop of Henle (F3), distal tubule (F4), endothelial cells (F5), fibroblasts (F7 and F8), macrophages (F9), T cells (F10), vascular smooth muscle (F11), intercalated cells (F12) and podocytes (F13)." width="76%"}
+:::
+
+Most factors line up with one cell-type; however, some cell-types use multiple programs. For example, proximal-tubule cells use three factors, namely F6, encoding the canonical gene markers including the transporters *SLC5A12* and *SLC17A1* and the receptor *LRP2* (previously noted above as genes with positive loadings for PC1); F2, with *VCAM1*, *CRYAB* and *SPP1*; and F1, with *APOE*, *ALDOB* and *PCK1*. Of these, the latter two factors F2 and F1 likely reflect injured / stressed or metabolically active cellular states, respectively. In addition, some programs are used by more than one cell-type, for e.g., F8 is used by fibroblasts and pericytes. Program F8 is also used by RBCs, although likely captures RNA from segmentation spillover, as mature RBCs typically do not carry mRNA.
+
+How do the PCs and NMF factors map onto the tissue spatially?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# PC1 on the cell segmentation (whole tissue and a 1 mm zoom) and the proximal-tubule cells in the same zoom (top);
+# usage of the three proximal-tubule NMF programs, F1, F2 and F6, in the same zoom (bottom)
+plot_pc_nmf_tissue(P, W, H, hv_genes, cells, DATA, factors=[1, 2, 6], out="atera-pc-tissue")
+
+# Full script: code/dimensionality/atera_pc_tissue.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-pc-tissue-light.png){fig-alt="Top: PC1 of the NB Pearson-residual PCA coloured on the cell segmentation of the whole kidney section, with a line from the boxed region to its 1 mm zoom (red and blue are positive and negative scores in standard-deviation units), next to the same zoom with proximal-tubule cells in red and all other cells in light grey: the cells with the highest PC1 scores are the proximal-tubule cells. Bottom: usage of the three proximal-tubule NMF programs, F1, F2 and F6, in the same zoom and at the same size, grey with no usage and red as usage rises; the three programs light up partly different sets of proximal-tubule cells." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-pc-tissue-dark.png){fig-alt="Top: PC1 of the NB Pearson-residual PCA coloured on the cell segmentation of the whole kidney section, with a line from the boxed region to its 1 mm zoom (red and blue are positive and negative scores in standard-deviation units), next to the same zoom with proximal-tubule cells in red and all other cells in light grey: the cells with the highest PC1 scores are the proximal-tubule cells. Bottom: usage of the three proximal-tubule NMF programs, F1, F2 and F6, in the same zoom and at the same size, grey with no usage and red as usage rises; the three programs light up partly different sets of proximal-tubule cells." width="76%"}
+:::
+
+As shown above, the primary axis of transcriptional (gene expression) variation separates proximal-tubule cells from the rest of the tissue. Non-negative matrix factorization (NMF) provides a complementary view by decomposing the expression matrix into coordinated gene programs that can be shared across, or vary within, cell-types. For example, it identifies three distinct programs—F1, F2, and F6—used by proximal-tubule cells, whose spatial distributions are shown above.
+
+## Dimensionality reduction for histology images
+
+Dimensionality reduction is a standard step in transcriptomic analyses, but what about H&E images? How can we identify the principal axes of histological variation?
+
+Here, I will leverage a histopathology foundation model to create a representation of our Atera post-run H&E image of kidney: specifically, I will use the weights from UNI2-h, the subsequent model after UNI ([Chen et al. 2024](https://www.nature.com/articles/s41591-024-02857-3)), which is one of many large scale AI-models that are pretrained on a diverse range of whole slide H&E images across healthy and disease tissue contexts to learn general histological features such as cellular morphology and nuclei differences. In brief, I will divide the whole slide image into 224x224 pixel patches (the model's input size) and use the pretrained model's frozen weights ([UNI2-h](https://huggingface.co/MahmoodLab/UNI2-h)) to extract features from each patch. A main objective of these foundation models is to be general-purpose and invariant to technical differences such as staining and scanning resolution and slide artifacts, however, whether this objective is achieved will be discussed in a later post.
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+HE_TIF = f"{DATA}/Atera_v1_WTA_Kidney_non_diseased_FFPE_he_image.ome.tif"
+UM_PER_PX = 0.2738      # full-resolution H&E pixel size (level 0)
+PATCH_PX = 224          # UNI2-h input size: 224 px = 61 µm, so tiles go to the model without resizing
+MASK_LEVEL = 3          # pyramid level used for the tissue mask (8x smaller, ~2.2 µm/px)
+MIN_TISSUE = 0.10       # keep tiles that are at least 10% tissue
+
+# Tissue mask on a smaller pyramid level of the H&E (Otsu threshold on saturation)
+(H0, W0), thumb = read_he(HE_TIF, MASK_LEVEL)
+scale = W0 / thumb.shape[1]
+mask, otsu = tissue_mask(thumb)
+
+# Non-overlapping 224 x 224 px tiles over the full-resolution image; keep those that are at least 10% tissue
+patches = tile_grid((H0, W0), mask, scale, PATCH_PX, MIN_TISSUE)
+
+plot_tissue_patches(thumb, mask, otsu, patches[patches.kept], scale, PATCH_PX, UM_PER_PX, out="atera-tissue-patches")
+
+# Full script: code/dimensionality/atera_tissue_patches.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-tissue-patches-light.png){fig-alt="Three views of the whole kidney H&E section. Left: the H&E image. Middle: the tissue mask from an Otsu threshold on HSV saturation (t = 0.24), tissue in grey. Right: the 15,482 non-overlapping 224 by 224 pixel tiles (61 µm) that are at least 10% tissue, outlined in cyan over the H&E." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-tissue-patches-dark.png){fig-alt="Three views of the whole kidney H&E section. Left: the H&E image. Middle: the tissue mask from an Otsu threshold on HSV saturation (t = 0.24), tissue in grey. Right: the 15,482 non-overlapping 224 by 224 pixel tiles (61 µm) that are at least 10% tissue, outlined in cyan over the H&E." width="76%"}
+:::
+
+::: {.small-note}
+At this scan's ~0.27 µm per pixel (40× H&E), a patch spans 61 × 61 µm, higher resolution than the 20× patches (~0.5 µm per pixel) that UNI was pretrained on.
+:::
+
+Analogous to a vector of gene expression for each single cell (resulting in a cell x gene matrix), we now have a vector of "histology features" for each H&E patch (resulting in a patch x feature matrix). This feature vector depends on the histopathology foundation model used (UNI2-h results in 1,536-dimensional vector per patch). A question that now arises: given this relatively lower-dimensional embedding space of 1.5k features compared to 18k genes and limited interpretability of "histology features" compared to gene expression, how should we think about dimensionality reduction?
+
+First, I will assess the distribution of the raw 1,536 UNI2-h histology features below. That is, the resulting patch-by-feature matrix contains 1,536 continuous, signed embedding coordinates per patch. These are learned features (numerical representations) rather than directly interpretable measurements such as gene counts. To test whether each feature is normally distributed across patches, I computed a Shapiro–Wilk test per feature (below, a).
+
+I next computed pairwise correlations across patches for the feature dimensions. And as shown below (b), the correlation matrix reveals subsets of features with similar patterns across patches, as well as correlations between some groups. This indicates redundancy and shared variation among feature dimensions, motivating dimensionality reduction methods to capture main axes of variation.
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# UNI2-h features: the frozen model's 1,536-value class token for every kept 224 x 224 px tile of the
+# full-resolution H&E (off-tissue pixels set to white), computed on a GPU and saved as tiles x features
+F = np.load("results/uni2_features.npy").astype(np.float32)
+
+# Is each feature normally distributed across patches? Shapiro-Wilk W per feature (1 = normal) on 5,000 random patches
+rows = np.random.default_rng(0).choice(F.shape[0], 5000, replace=False)
+Xs = F[rows].astype(np.float64)
+Wsw = np.array([shapiro(x).statistic for x in Xs.T])
+
+# Shape of each feature on the same patches: skew (asymmetry) and excess kurtosis (heavy tails; both 0 for a normal)
+sk, ku = skew(Xs, axis=0), kurtosis(Xs, axis=0)
+
+# One example each of a near-normal, a skewed, a heavy-tailed and a skewed + heavy-tailed feature
+examples = [("Near normal", np.argmax(Wsw)),
+            ("Skewed", np.argmax(np.where(np.abs(ku) < 0.5, np.abs(sk), -np.inf))),
+            ("Heavy tails", np.argmax(np.where(np.abs(sk) < 0.2, ku, -np.inf))),
+            ("Skewed + heavy tails", np.argmin(Wsw))]
+plot_feature_shapes(Xs, sk, ku, examples, out="atera-uni2-shapes")
+
+# Full script: code/dimensionality/atera_uni2_distribution.py
+
+# Pearson correlation between every pair of the 1,536 features, across the 15,482 tiles
+F = F.astype(np.float64)
+Z = (F - F.mean(axis=0)) / F.std(axis=0)
+C = (Z.T @ Z) / len(Z)
+
+# Order the features by hierarchical (Ward) clustering of their correlation profiles; cut the tree into 6 blocks
+link = linkage(C, "ward")
+order = leaves_list(link)
+blocks = fcluster(link, 6, "maxclust")
+
+# (a) normality of each feature, (b) the correlation matrix in clustered order
+plot_feature_values(Wsw, C, order, out="atera-uni2-features")
+
+# Full script: code/dimensionality/atera_uni2_correlation.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-uni2-features-light.png){fig-alt="Two panels. (a) Histogram of the Shapiro–Wilk W statistic of each of the 1,536 UNI2-h features, computed on 5,000 random tiles, on a log count scale: most features pile up just below 1 (median W = 0.998, close to normal), with a thin tail down to W = 0.90. (b) Heatmap of the Pearson correlation between every pair of the 1,536 features across tiles, in clustered order: large blocks of positively correlated features (red) that are negatively correlated (blue) with other blocks." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-uni2-features-dark.png){fig-alt="Two panels. (a) Histogram of the Shapiro–Wilk W statistic of each of the 1,536 UNI2-h features, computed on 5,000 random tiles, on a log count scale: most features pile up just below 1 (median W = 0.998, close to normal), with a thin tail down to W = 0.90. (b) Heatmap of the Pearson correlation between every pair of the 1,536 features across tiles, in clustered order: large blocks of positively correlated features (red) that are negatively correlated (blue) with other blocks." width="76%"}
+:::
+
+With 5,000 randomly tested patches, the test flags deviation from normality. Most features (93%) have a near-normal shape; while a few features demonstrate skewness and heavy tails.
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-uni2-shapes-light.png){fig-alt="Three panels. (a) Scatter of skewness against excess kurtosis for the 1,536 UNI2-h features on 5,000 random tiles: most features sit in a tight cloud around zero skew and zero excess kurtosis, with a few spread out to strong skew, heavy tails or both. Four example features are circled. (b) Histograms of the four examples (standardized) with the normal curve: A near normal, B skewed to the right, C heavy tails, D skewed with heavy tails. (c) Normal QQ plots of the same features: A lies on the diagonal, B and D bend away at both ends, and C follows the diagonal except for a few extreme high values." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-uni2-shapes-dark.png){fig-alt="Three panels. (a) Scatter of skewness against excess kurtosis for the 1,536 UNI2-h features on 5,000 random tiles: most features sit in a tight cloud around zero skew and zero excess kurtosis, with a few spread out to strong skew, heavy tails or both. Four example features are circled. (b) Histograms of the four examples (standardized) with the normal curve: A near normal, B skewed to the right, C heavy tails, D skewed with heavy tails. (c) Normal QQ plots of the same features: A lies on the diagonal, B and D bend away at both ends, and C follows the diagonal except for a few extreme high values." width="76%"}
+:::
+
+However, as the values are not counts (in contrast to gene transcript counts), count-based methods such as GLM-PCA are not the natural choice, and because it includes negative values, standard NMF cannot be applied without an additional transformation. I will therefore use standard PCA here to summarize dominant linear patterns of variation in the embedding space.
+
+How much of the total variance do the leading PCs in the histology embedding space capture?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Variance explained per PC of the centred UNI2-h features (var from the SVD above)
+plot_scree(var, "Histology: PCA of 1,536 UNI2-h features", out="atera-uni2-scree")
+
+# Full script: code/dimensionality/atera_uni2_scree.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-uni2-scree-light.png){fig-alt="Scree plot of PCA on the 1,536 UNI2-h features. (a) Percent of total variance per PC: PC1 explains 19.9% and PC2 8.7%, then the bars fall below 4% and flatten. (b) Cumulative percent: 44% by PC10 and 66% by PC50." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-uni2-scree-dark.png){fig-alt="Scree plot of PCA on the 1,536 UNI2-h features. (a) Percent of total variance per PC: PC1 explains 19.9% and PC2 8.7%, then the bars fall below 4% and flatten. (b) Cumulative percent: 44% by PC10 and 66% by PC50." width="76%"}
+:::
+
+Interestingly, the first few PCs capture a considerably higher % total variance compared to our transcriptomic-based GLM-PCA approximation, with PC1 capturing 19.9%. However, PCA components are uncorrelated but do not necessarily correspond to independent or biologically distinct processes. Analogous to with gene expression, variation here could also reflect tissue composition, morphology, technical effects, or a mixture (although with histology, we have fewer represented dimensions). So, what do the first few histology-driven PCs reflect?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Each QC-kept cell's H&E tile (from 10x's image alignment), and per tile: cells, proximal-tubule fraction,
+# most common cell type
+to_he = he_alignment(DATA)
+tiles = patches[patches.kept].reset_index(drop=True)          # rows match the rows of F
+kept["tile"] = assign_tiles(kept, tiles, to_he, PATCH_PX)
+tiles = summarize_tiles(tiles, kept)
+
+# Standard PCA of the features (centred, not scaled): variance explained and the first 5 PCs' tile scores
+Xc = F - F.mean(axis=0)
+_, sv, Vt = np.linalg.svd(Xc, full_matrices=False)
+var = sv ** 2 / (sv ** 2).sum()
+S = Xc @ Vt[:5].T
+S *= np.sign([np.corrcoef(S[:, k], tiles.pt_frac)[0, 1] for k in range(5)])   # tiles with more proximal tubule: +
+
+# Each feature's loading on a PC, as the correlation between the feature and the PC score
+L = Z.T @ ((S - S.mean(axis=0)) / S.std(axis=0)) / len(Z)
+
+# UMAP of the tiles from their first 50 PC scores (15 nearest neighbours)
+U_tiles = UMAP(n_neighbors=15, random_state=0).fit_transform(Xc @ Vt[:50].T)
+
+plot_tile_pcs_blocks(S, var, U_tiles, tiles.dominant, C, order, blocks, L, out="atera-uni2-pcs")
+
+# Full script: code/dimensionality/atera_uni2_pc_blocks.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-uni2-pcs-light.png){fig-alt="Left: two scatter plots of the 15,482 H&E tiles, each tile coloured by the most common Atera cell type among the cells it contains: UNI2-h PC1 against PC2, where tiles dominated by proximal-tubule cells sit at positive PC1, and a UMAP of the first 50 UNI2-h PCs. Right: the feature correlation heatmap cut into six feature blocks, with a strip above showing each feature's block and its loading on PC1 to PC5. PC1 loads positively on block 1 and negatively on block 2, the two largest, anticorrelated blocks; later PCs load more weakly and across several blocks." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-uni2-pcs-dark.png){fig-alt="Left: two scatter plots of the 15,482 H&E tiles, each tile coloured by the most common Atera cell type among the cells it contains: UNI2-h PC1 against PC2, where tiles dominated by proximal-tubule cells sit at positive PC1, and a UMAP of the first 50 UNI2-h PCs. Right: the feature correlation heatmap cut into six feature blocks, with a strip above showing each feature's block and its loading on PC1 to PC5. PC1 loads positively on block 1 and negatively on block 2, the two largest, anticorrelated blocks; later PCs load more weakly and across several blocks." width="76%"}
+:::
+
+PC1 in the feature embedding space seems to broadly distinguish regions with majority annotated proximal tubule cells, however, there remains quite a lot of substantial overlap, which may also reflect variability in cell-type composition within the histology patches. But overall, we can conclude there may be a subset of histological features that can delineate tubule cells in the kidney from the rest of the tissue, that serves as the primary axis of histologic variation in this H&E image.
+
+Given that an entire post can be dedicated to discussing interpretability of histological features and resulting axes of variation (to be revisited), I'll turn my focus to the next question.
+
+## To what extent do variations in gene expression correspond to variations in histology across space?
+
+As observed above, both PC1 in the gene expression embedding space and in the histology feature embedding space seem to identify proximal tubule epithelial cells from the rest of the cells in the tissue. Can we visualize this in space?
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Tile centres in the Atera µm frame, to draw the histology PCs on the same axes as the cells
+tiles["x_um"], tiles["y_um"] = tile_centres_um(tiles, to_he, PATCH_PX)
+
+# Expression PCs averaged over the cells in each tile; compare on tiles with at least 5 cells
+expr = tile_means(P[:, :10], kept)
+use = tiles.index[tiles.n_cells >= 5]
+rho = spearmanr(S[use, 0], expr.loc[use, 0]).statistic
+
+# The two PC1s against each other, and side by side on the tissue (cells for expression, tiles for histology)
+plot_crossmodal_pc1(S[use, 0], expr.loc[use, 0].values, rho, P, S, tiles, PATCH_PX * UM_PER_PX,
+                    cells, DATA, out="atera-crossmodal-pc1", expr_name="NB Pearson-residual PC1")
+
+# Full script: code/dimensionality/atera_crossmodal_pc1.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-crossmodal-pc1-light.png){fig-alt="Left: hexbin plot (viridis colour scale, number of tiles) of each tile's UNI2-h PC1 against the mean expression PC1 (NB Pearson residuals) of the cells in the tile, for the 14,955 tiles with at least 5 cells (Spearman ρ = 0.81). Right: expression PC1 on the cell segmentation and UNI2-h PC1 on the tiles (semi-transparent over the H&E), side by side for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-crossmodal-pc1-dark.png){fig-alt="Left: hexbin plot (viridis colour scale, number of tiles) of each tile's UNI2-h PC1 against the mean expression PC1 (NB Pearson residuals) of the cells in the tile, for the 14,955 tiles with at least 5 cells (Spearman ρ = 0.81). Right: expression PC1 on the cell segmentation and UNI2-h PC1 on the tiles (semi-transparent over the H&E), side by side for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+```{=html}
+<details class="post-code">
+<summary>Show code: composition check</summary>
+```
+
+```python
+# How much of the match is tissue composition? Both PC1s against the fraction of proximal-tubule cells in a tile
+hist_pc1, expr_pc1, pt_frac = S[use, 0], expr.loc[use, 0], tiles.pt_frac[use]
+print(f"histology PC1 vs proximal-tubule fraction: rho = {spearmanr(hist_pc1, pt_frac).statistic:.2f}")
+print(f"expression PC1 vs proximal-tubule fraction: rho = {spearmanr(expr_pc1, pt_frac).statistic:.2f}")
+
+# Within tiles that are at least 80% proximal tubule: histology PC1 against expression PC1 and the NMF programs
+pt_tiles = use[pt_frac >= 0.8]
+print(f"{len(pt_tiles)} tiles; expression PC1: rho = {spearmanr(S[pt_tiles, 0], expr.loc[pt_tiles, 0]).statistic:.2f}")
+usage = tile_means(W, kept)
+for f in (1, 2, 6):
+    print(f"F{f} usage: rho = {spearmanr(S[pt_tiles, 0], usage.loc[pt_tiles, f - 1]).statistic:.2f}")
+
+# Full script: code/dimensionality/atera_crossmodal_composition.py
+```
+
+```{=html}
+</details>
+```
+
+Here, we can demonstrate that both primary axes of variation in gene expression and histology in this kidney dataset point to the same underlying biology, i.e. the distinction between proximal tubule cells vs remainder of cells in the tissue, with strong correlation of ρ = 0.81 across patches.
+
+To further assess the biology underpinning this correlation, we can assess the tissue composition within patches. Both follow the fraction of proximal-tubule cells in a tile (ρ = 0.80 for histology and 0.94 for gene expression). Among tiles that are almost entirely proximal tubule (over 80%; 466 tiles), the two PC1s are no longer correlated (ρ = 0.05), and the cellular states that NMF resolves (F1, F2 and F6) seem to have little to no counterpart along histology PC1 (ρ = −0.07, −0.09 and 0.16, respectively). However, to note: averaging expression over a tile smooths out single cell-level profiles and neighboring tiles are not independent, so ρ describes agreement rather than evidence from 14,955 independent replicates.
+
+But what about the other PCs? How does transcriptomic variation spatially relate to histologic variation? I will plot the next few leading histology PCs onto the tissue spatially to assess if there are any patterns related to apparent histological features or technical sources of H&E image variation (like staining or scanning artifacts).
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# UNI2-h PC2-5 on the tissue, next to the H&E: whole section and the same 1 mm zoom as before
+plot_tile_pc_tissue(S, var, tiles, PATCH_PX * UM_PER_PX, cells, DATA, comps=[2, 3, 4, 5], out="atera-uni2-pc-tissue")
+
+# Full script: code/dimensionality/atera_uni2_pc_tissue.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-uni2-pc-tissue-light.png){fig-alt="The H&E and the UNI2-h PC2, PC3, PC4 and PC5 scores of each tile, drawn semi-transparent over the H&E, on the whole kidney section (top) and in the same 1 mm zoom as the earlier figures (bottom); red and blue are positive and negative scores in standard-deviation units." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-uni2-pc-tissue-dark.png){fig-alt="The H&E and the UNI2-h PC2, PC3, PC4 and PC5 scores of each tile, drawn semi-transparent over the H&E, on the whole kidney section (top) and in the same 1 mm zoom as the earlier figures (bottom); red and blue are positive and negative scores in standard-deviation units." width="76%"}
+:::
+
+I will also assess whether these histologically-driven PCs correlate with any primary components of transcriptomic variation (focusing on the first 10 PCs).
+
+```{=html}
+<details class="post-code">
+<summary>Show code</summary>
+```
+
+```python
+# Do the leading histology PCs (UNI2-h PC1-5) follow any of the first 10 expression PCs? (tile means, as above)
+hist_pcs, expr_pcs = [1, 2, 3, 4, 5], list(range(1, 11))
+R = np.array([[spearmanr(S[use, h - 1], expr.loc[use, e - 1]).statistic for e in expr_pcs] for h in hist_pcs])
+plot_crossmodal_heatmap(R, hist_pcs, expr_pcs, len(use), out="atera-crossmodal-pcs")
+
+# UNI2-h PC2 against the two expression PCs it follows most closely (PC2 and PC10)
+for e in (2, 10):
+    plot_crossmodal_pc1(S[use, 1], expr.loc[use, e - 1].values, R[1, e - 1], P, S, tiles, PATCH_PX * UM_PER_PX,
+                        cells, DATA, out=f"atera-crossmodal-uni2pc2-pc{e}", expr_name=f"NB Pearson-residual PC{e}",
+                        ec=e, hc=2)
+
+# Full script: code/dimensionality/atera_crossmodal_pcs.py
+```
+
+```{=html}
+</details>
+```
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-crossmodal-pcs-light.png){fig-alt="Heatmap of the Spearman correlation across tiles between UNI2-h PC1 to PC5 (rows) and the tile-mean expression PC1 to PC10 (columns), with each value printed in its cell. UNI2-h PC1 correlates most with expression PC1 (ρ = 0.81). UNI2-h PC2 correlates most with expression PC2 (ρ = −0.50) and PC10 (0.45), and UNI2-h PC3 with expression PC2 (−0.46) and PC3 (0.37); UNI2-h PC4 and PC5 reach at most |ρ| = 0.30 with any of the expression PCs." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-crossmodal-pcs-dark.png){fig-alt="Heatmap of the Spearman correlation across tiles between UNI2-h PC1 to PC5 (rows) and the tile-mean expression PC1 to PC10 (columns), with each value printed in its cell. UNI2-h PC1 correlates most with expression PC1 (ρ = 0.81). UNI2-h PC2 correlates most with expression PC2 (ρ = −0.50) and PC10 (0.45), and UNI2-h PC3 with expression PC2 (−0.46) and PC3 (0.37); UNI2-h PC4 and PC5 reach at most |ρ| = 0.30 with any of the expression PCs." width="76%"}
+:::
+
+For PC2 in the UNI2-h histology feature embedding space, I will compare with the two PCs in the gene expression embedding space that have the highest Spearman correlation, in either direction (PC2 and PC10).
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-crossmodal-uni2pc2-pc2-light.png){fig-alt="Left: hexbin plot of each tile's UNI2-h PC2 against the mean expression PC2 (NB Pearson residuals) of the cells in the tile (Spearman ρ = −0.50). Right: expression PC2 on the cell segmentation and UNI2-h PC2 on the tiles (semi-transparent over the H&E), for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-crossmodal-uni2pc2-pc2-dark.png){fig-alt="Left: hexbin plot of each tile's UNI2-h PC2 against the mean expression PC2 (NB Pearson residuals) of the cells in the tile (Spearman ρ = −0.50). Right: expression PC2 on the cell segmentation and UNI2-h PC2 on the tiles (semi-transparent over the H&E), for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+::: {.light-content}
+![](../assets/blog/dimensionality/atera-crossmodal-uni2pc2-pc10-light.png){fig-alt="Left: hexbin plot of each tile's UNI2-h PC2 against the mean expression PC10 (NB Pearson residuals) of the cells in the tile (Spearman ρ = 0.45). Right: expression PC10 on the cell segmentation and UNI2-h PC2 on the tiles (semi-transparent over the H&E), for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+::: {.dark-content}
+![](../assets/blog/dimensionality/atera-crossmodal-uni2pc2-pc10-dark.png){fig-alt="Left: hexbin plot of each tile's UNI2-h PC2 against the mean expression PC10 (NB Pearson residuals) of the cells in the tile (Spearman ρ = 0.45). Right: expression PC10 on the cell segmentation and UNI2-h PC2 on the tiles (semi-transparent over the H&E), for the whole section and the 1 mm zoom." width="76%"}
+:::
+
+What do these directions capture? Can we use the gene loadings from our GLM-PCA approximation to interpret these components? Do they reflect in our NMF programs?
+
+## Summarizing directions
+
+In this post, I aimed to summarize a few ideas that inform my intuition and rationale for evaluating spatial variation in gene expression and histology as complementary, orthogonal dimensions. This discussion only serves as a starting point for exploring the question: How does spatial variation in gene expression relate to spatial variation in histological features? And while this dataset is just one example, it's curious to think about how these two embedding spaces–and their axes of variation–might translate to other biological contexts (for eg, the dynamic tissue microenvironment of an immunotherapy-treated tumor, shaped by interplay between diverse immune and tumor cell subtypes and states). I wonder whether patterns of molecular variation will converge and/or diverge across these independent layers of evidence. And I wonder what we can learn about the underlying biology as a result.
+
+---
+
+**A few follow-up directions:**
+
+- Interpretation of the histopathology (and single-cell or spatial) foundation model-based feature embedding space
+- Current methods and avenues that correlate spatially resolved gene expression with histology
+    - Predicting gene expression from H&E, for eg, iSCALE ([Schroeder et al. 2025](https://www.nature.com/articles/s41592-025-02770-8))
+    - Joint multimodal representation learning, ie integration of histology with gene expression data in pre-training vs treating these data modalities as independent, orthogonal layers, for eg, omiCLIP ([Chen et al. 2025](https://www.nature.com/articles/s41592-025-02707-1))
+- Capturing biological variation across varying tissue scales
+- Addressing variation vs batch correction in the embedding space for sample integration (domain shifts)
+- How does this translate in other tissue contexts? For e.g., less "structured" tumor biopsy tissues with infiltrative immune cells in the tumor microenvironment
+
+---
+
+```{=html}
+<details class="post-code">
+<summary>Environment</summary>
+```
+
+```text
+Python        3.10.20
+numpy         2.2.6
+pandas        2.3.3
+scipy         1.15.3
+zarr          2.18.3
+tifffile      2025.5.10
+imagecodecs   2025.3.30
+scikit-image  0.25.2
+matplotlib    3.10.8
+scikit-learn  1.7.2
+anndata       0.11.4
+scanpy        1.11.5
+scikit-misc   0.5.2
+umap-learn    0.5.12
+joblib        1.5.3
+timm          1.0.26
+torch         2.4.0 (CUDA, NVIDIA RTX A5000)
+```
+
+```{=html}
+</details>
+```
+
+*The code in this post was vibe coded with Claude Opus 5.5. Text, interpretations, and angle are my own.*

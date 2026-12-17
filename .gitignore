@@ -22,10 +22,19 @@ rsconnect/
 /_drafts/**/data/
 /_drafts/**/preview/
 
+# Analysis notebooks are never tracked, even after a post moves out of _drafts
+**/notebooks/
+
 # Unpublished blog work stays local: drafts and their figures.
 # To publish a post, move it into posts/ and un-ignore its figure folder.
 /_drafts/
-/assets/blog/
+/assets/blog/*
+!/assets/blog/dimensionality/
+
+# Post code: datasets, model outputs and Python caches stay local
+/code/**/data/
+/code/**/results/
+__pycache__/
 
 # Private maintenance notes (local only)
 /MAINTAINING.md

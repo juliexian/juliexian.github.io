@@ -22,3 +22,8 @@ main.content h2 { font-family: inherit; font-size: 1em; font-weight: 700; margin
 @media (min-width: 768px) { body { padding-left: 0; } #quarto-header { left: 0; } }
 /* Small-print notes (e.g. under a figure). */
 .small-note { font-size: 0.8125rem; line-height: 1.5; opacity: 0.85; margin-top: -0.5rem; }
+/* Bulleted lists in posts (the site-wide list style, with no bullets and a rule between items, is for the CV
+   and Updates pages). */
+main.content ul:not(.profile-links) { list-style: disc; padding-left: 1.5rem; }
+main.content ul:not(.profile-links) ul { list-style: circle; margin-top: 0.15rem; }
+main.content ul:not(.profile-links) > li { padding-block: 0.15rem; border-top: 0; }
