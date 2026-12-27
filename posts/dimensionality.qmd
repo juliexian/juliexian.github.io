@@ -1,7 +1,7 @@
 ---
 title: "Dimensionality"
 # The description is the blog-listing subtitle and the italic subtitle under the post's title.
-description: "A brief post on dimensionality, in the context of exploring variation in spatially resolved gene expression and histology features…"
+description: "A brief post on dimensionality, in the context of exploring variation in spatially resolved gene expression and histology features in the non-diseased human kidney…"
 date: 2026-12-17
 page-layout: full
 body-classes: wide-post
