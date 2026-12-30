@@ -30,6 +30,7 @@ rsconnect/
 /_drafts/
 /assets/blog/*
 !/assets/blog/dimensionality/
+!/assets/blog/single-cell-theory-vs-practice-1/
 
 # Post code: datasets, model outputs and Python caches stay local
 /code/**/data/
