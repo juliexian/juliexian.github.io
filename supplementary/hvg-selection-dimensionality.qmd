@@ -1,0 +1,36 @@
+---
+title: "A note on HVG selection in my last post"
+description: "Supplementary for the post: [Single-cell theory vs practice pt. 1](../posts/single-cell-theory-vs-practice-1.qmd)"
+date: 2026-12-30
+page-layout: full
+body-classes: wide-post
+format:
+  html:
+    html-math-method: mathml
+---
+
+```{=html}
+<style>.wide-post #quarto-content { max-width: none; }
+.wide-post main p, .wide-post main li { text-align: justify; }
+/* Smaller text: quotes and the HVG methods table (same size as .small-note). */
+.wide-post main blockquote, .wide-post main blockquote p, .small-text, .small-text p, .small-text table { font-size: 0.8125rem; line-height: 1.5; }</style>
+```
+
+In my [prior post](../posts/dimensionality.qmd) on dimensionality, I approximated GLM-PCA with Pearson residuals. But more precisely:
+
+> *I approximate GLM-PCA (Townes et al. 2019) by running standard PCA on analytic NB Pearson residuals (θ = 100; Lause et al. 2021) of 2,000 genes selected with Seurat v3 VST on raw counts.*
+
+It was an over-simplification of the feature selection method. To now explain, with [this post](../posts/single-cell-theory-vs-practice-1.qmd) as context, I had selected 2k HVGs based on fitting an empirical trend on log10 variance against log10 mean across all genes (with FindVariableFeatures, method "vst"). However, I then used NB Pearson residuals for these selected HVGs, with θ = 100 as recommended in Lause et al. 2021 (which actually is nearly Poisson except for the most highly expressed genes). Why is this the case?
+
+The two residuals (Poisson vs NB) differ only by the extra variance term μ²/θ. For a given $\mu_{ig}$, the NB standard deviation is the Poisson one times √(1 + μ/θ), so with θ = 100:
+
+:::: {style="width: 38%;"}
+| expected count $\mu_{ig}$ | NB SD / Poisson SD |
+|:--|:--|
+| 0.1 | 1.0005 |
+| 1 | 1.005 |
+| 10 | 1.05 |
+| 100 | 1.41 |
+::::
+
+Thus, if in a single-cell spatial dataset, most expected counts are well below 1 (the median μ across HVGs was 0.12 in the kidney Atera dataset), then for nearly all genes the NB residual is essentially the Poisson residual. The NB term only shrinks residuals for genes that are highly expressed in high-count cells. In other words, it keeps a few very abundant genes, which Poisson would give large residuals, from dominating the PCs.

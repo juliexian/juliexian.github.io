@@ -1,0 +1,4 @@
+# Supplementary pages linked from posts. They are kept outside posts/ so that the blog page does not list them.
+format:
+  html:
+    css: ../blog-post.css

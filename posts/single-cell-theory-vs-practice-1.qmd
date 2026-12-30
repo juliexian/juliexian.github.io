@@ -187,7 +187,7 @@ To identify cell-types and states, a common next step is to cluster cells in the
 ![](../assets/blog/single-cell-theory-vs-practice-1/leiden-sweep-dark.png){fig-alt="(a) Clustering stability and (b) variance ratio criterion and number of clusters across Leiden resolutions for each method, with the chosen resolution in red." width="76%"}
 :::
 
-::: {.small-note}
+::: {#vrc-note .small-note}
 Note: I only referenced VRC as a secondary metric here and instead determined clustering resolution based on ARI (stability) and # of clusters. The rationale behind this choice is that the highest variation is likely between cells of distinct cell-types / lineages (OPCs vs ACs vs OCs) and my goal was to resolve finer cellular states within these broader types. Nevertheless, referencing the VRC enabled me to balance separating distinct cell states without splitting cells from the same state.
 :::
 
@@ -291,71 +291,9 @@ I then varied the number of HVGs, without noise, to examine how the resulting em
 
 Across simulations, I asked two questions: How does noise affect which HVGs are selected, and how does the number of selected HVGs affect the embedding space? Then, to apply it to my central question, I assessed the ability of unsupervised clustering to recover the putative OPC–AC transitional state with these perturbations.
 
-First, we can assess the UMAPs after Harmony for the baseline (no noise, with 2k HVGs), each source of simulated noise (neighbor transcripts, dropout in low-expression genes, or extra variance in low-expression genes, with 2k HVGs), and then with varying number of HVGs (no noise, with 500, 1k, 5k, or 10k), colored by the Liu et al. 2022 cell states.
-
-::: {.light-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/variants-umap-light.png){fig-alt="UMAPs after Harmony colored by annotated cell state, one column per method and one row per version: baseline with 2,000 HVGs, neighbor transcripts, dropout in low genes, extra variance in low genes, 500, 1,000, 5,000 and 10,000 HVGs. The AC-like, OC-like and cycling cells stay grouped in every panel, but are less separated with neighbor transcripts." width="76%"}
-:::
-
-::: {.dark-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/variants-umap-dark.png){fig-alt="UMAPs after Harmony colored by annotated cell state, one column per method and one row per version: baseline with 2,000 HVGs, neighbor transcripts, dropout in low genes, extra variance in low genes, 500, 1,000, 5,000 and 10,000 HVGs. The AC-like, OC-like and cycling cells stay grouped in every panel, but are less separated with neighbor transcripts." width="76%"}
-:::
-
-::: {.small-note}
-For simulating noise: 2k HVGs were reselected after each perturbation. The rates are assumptions and not fitted to a spatial dataset. Neighbor transcripts: each cell was given a random position within its tumor, and a share of its transcripts, sampled between 10% and 50% for each cell, was reassigned to its 6 nearest cells. Dropout in low genes: a random half of the low expression genes (9,542, defined based on mean TPM < 10) were adjusted to be captured at about 10% efficiency. For those still detected, the median % of cells with zero reads rose from 96.5% to 99.5%. Extra variance in low expression genes: a random 25% received sporadic extra transcripts, independent of cell state, resulting in a higher mean (median 0.16 to 2.5 reads per cell), but also higher variance compared to that of other genes with a similar mean.
-:::
-
-:::: {.small-text style="width: 76%;"}
-**Variance explained (first 30 PCs, after Harmony)**
-
-| Sample space | Disp reads | VST reads | SCT reads | SCT qUMI |
-|:---|:---|:---|:---|:---|
-| Baseline (2k HVGs) | 11.7% | 11.8% | 14.0% | 13.6% |
-| Neighbor transcripts (2k HVGs) | 8.4% | 8.1% | 11.5% | 12.9% |
-| Dropout in low genes (2k HVGs) | 11.5% | 12.3% | 15.0% | 14.0% |
-| Extra variance in low genes (2k HVGs) | 9.4% | 10.2% | 12.8% | 12.2% |
-| 500 HVGs | 21.5% | 22.8% | 26.3% | 26.3% |
-| 1,000 HVGs | 15.9% | 15.8% | 19.0% | 18.9% |
-| 5,000 HVGs | 8.4% | 8.2% | 9.7% | 10.1% |
-| 10,000 HVGs | 7.2% | 7.1% | 8.2% | 8.4% |
-::::
-
-::: {.small-note}
-Variance is a percentage of the total variance of each version's own HVGs, so the total itself increases with the number of HVGs. Harmony was run on the first 30 PCs.
-:::
-
-Comparing the original embeddings from each HVG method to its respective embedding with simulated noise, the change in total variance captured in the retained 30 PCs post-Harmony depends on the source of noise. With dropout, it remains relatively the same; for SCT qUMI, this can be explained by its HVGs having relatively high mean expression. For the dispersion- and VST-based methods, many low-expression HVGs were replaced by higher-expression genes, yet the variance captured changed little. With neighbor transcripts, the variance captured decreased for every method except SCT qUMI, where it changed little, and with extra variance in low-expression genes, it decreased for all four methods: 770 to 981 of the 2k reselected HVGs were now genes given extra variance.
-
-For evaluating the # of HVGs, the total variance captured in the embedding space in the retained 30 PCs post-Harmony seems to be consistent across selection methods: 500 HVGs capture the most variance within its own embedding space, followed by 1k, then 2k, 5k, and lastly 10k. However, a higher variance explained does not necessarily translate to a better embedding; as the percentage is relative to each HVG set's own total variance, including genes with weaker shared signal can lower the overall variance explained. This thus motivated me to look at the distribution of expression and variance across the selected HVGs.
-
-:::: {.small-text style="width: 76%;"}
-**Median reads per cell of the HVGs**
-
-| Sample space | Disp reads | VST reads | SCT reads | SCT qUMI |
-|:---|:---|:---|:---|:---|
-| Baseline (2k HVGs) | 2.2 | 3.3 | 7.1 | 16.7 |
-| Neighbor transcripts (2k HVGs) | 1.6 | 2.5 | 5.8 | 12.4 |
-| Dropout in low genes (2k HVGs) | 5.7 | 8.7 | 10.3 | 19.1 |
-| Extra variance in low genes (2k HVGs) | 0.5 | 1.1 | 3.7 | 8.5 |
-| 500 HVGs | 8.1 | 8.0 | 9.9 | 17.7 |
-| 1,000 HVGs | 3.0 | 4.4 | 7.9 | 16.8 |
-| 5,000 HVGs | 3.2 | 3.0 | 7.3 | 15.7 |
-| 10,000 HVGs | 4.5 | 3.5 | 9.8 | 11.5 |
-::::
-
-::: {.small-note}
-Each gene's mean is its reads per cell with no simulated noise in every version, so a shift means that different genes were selected.
-:::
-
-Interestingly, as shown in the table above, neighbor transcripts and extra variance led the methods to select more low-expression genes as HVGs in this dataset. The opposite occurred in two cases, that is, when the selection was limited to 500 HVGs (and to a lesser extent 1k), and when dropout was simulated in low-expression genes.
-
-In the former case, highly expressed genes may demonstrate greater variability than lowly expressed genes when compared to genes of similar respective expression levels. Perhaps underlying this observation is that in a dataset spanning several major lineages, cell-type may dominate over subtle subtypes and states within and across such types (see VRC note above). The genes that define the major lineages and cycling cells are also highly expressed: among the baseline HVGs, the Filbin et al. program genes have a median of 46–55 reads per cell across methods, compared to 2–15 for the other HVGs. They make up 13–16% of the top 500 HVGs, but only 2–4% of the remaining baseline HVGs. Thus, a shorter list is weighted toward these highly expressed lineage genes, while genes that mark subtler states, or are expressed in fewer cells, tend to enter as the list grows. This effect was more prominent with dispersion-based and VST HVG selection, and across methods resulted in higher cumulative percent variance explained.
-
-For the latter case, dropout removed low-expression genes from the selection rather than increasing the expression of any gene. When only about 10% of a gene's transcripts are captured, the few remaining counts mostly reflect random sampling, so the gene no longer varies more than expected for its mean, or is detected in too few cells to be ranked. Of the baseline HVGs that were given dropout, 88–100% were no longer selected, and their places were largely taken by genes with higher expression. In addition, this demonstrated that even when the cumulative variance explained in the embedding space remains the same, there can be shifts in the HVGs that are not accounted for.
-
 ### Focusing on SCT qUMI and recovering the transitional OPC-AC cells
 
-To assess how these changes impact identification of the OPC-AC transitional cells, I will now focus on the SCT qUMI based embedding spaces. First, I'll visualize the findings from the variance explained and distribution of HVGs selected as it relates to mean expression from the tables above.
+To assess how these changes impact identification of the OPC-AC transitional cells, I will focus on the SCT qUMI based embedding spaces. Additional descriptions for simulations and interpretations of how these changes impact other HVG selection methods and resulting embeddings are linked [here](../supplementary/hvg-selection-noise.qmd). First, I'll visualize the findings from the variance explained and distribution of HVGs selected as it relates to mean expression.
 
 ::: {.light-content}
 ![](../assets/blog/single-cell-theory-vs-practice-1/variants-qsct-light.png){fig-alt="SCT qUMI, baseline and variants after Harmony: (a) percent of total variance per PC, (b) cumulative percent over 30 PCs, highest for 500 HVGs and lowest for 10,000, (c) density of the HVGs by mean reads per cell, with medians, and (d) quasi-UMI mean against variance with the HVGs that are not in the baseline colored by variant." width="76%"}
@@ -468,22 +406,5 @@ apeglm        1.32.0
 ::::: {.small-text}
 **A note on HVG selection in my last post:**
 
-In my [prior post](https://juliexian.github.io/posts/dimensionality.html) on dimensionality, I approximated GLM-PCA with Pearson residuals. But more precisely:
-
-> *I approximate GLM-PCA (Townes et al. 2019) by running standard PCA on analytic NB Pearson residuals (θ = 100; Lause et al. 2021) of 2,000 genes selected with Seurat v3 VST on raw counts.*
-
-It was an over-simplification of the feature selection method. To now explain, with this post as context, I had selected 2k HVGs based on fitting an empirical trend on log10 variance against log10 mean across all genes (with FindVariableFeatures, method "vst"). However, I then used NB Pearson residuals for these selected HVGs, with θ = 100 as recommended in Lause et al. 2021 (which actually is nearly Poisson except for the most highly expressed genes). Why is this the case?
-
-The two residuals (Poisson vs NB) differ only by the extra variance term μ²/θ. For a given $\mu_{ig}$, the NB standard deviation is the Poisson one times √(1 + μ/θ), so with θ = 100:
-
-:::: {style="width: 38%;"}
-| expected count $\mu_{ig}$ | NB SD / Poisson SD |
-|:--|:--|
-| 0.1 | 1.0005 |
-| 1 | 1.005 |
-| 10 | 1.05 |
-| 100 | 1.41 |
-::::
-
-Thus, if in a single-cell spatial dataset, most expected counts are well below 1 (the median μ across HVGs was 0.12 in the kidney Atera dataset), then for nearly all genes the NB residual is essentially the Poisson residual. The NB term only shrinks residuals for genes that are highly expressed in high-count cells. In other words, it keeps a few very abundant genes, which Poisson would give large residuals, from dominating the PCs.
+In my [prior post](https://juliexian.github.io/posts/dimensionality.html) on dimensionality, I approximated GLM-PCA with Pearson residuals. But [more precisely…](../supplementary/hvg-selection-dimensionality.qmd)
 :::::
