@@ -31,14 +31,6 @@ Initially, it seemed to undercut the rationale for applying the "more principled
 
 As such, there are many reasonable ways to do the first few processing steps for single-cell (or spatial) RNA-seq data, and each can shape the results that follow. However, the structure of biological vs technical variation depends on both the tissue and the profiling technology; application of GLM-PCA to a more noisy, sparse dataset may have demonstrated more consequential and apparent advantages over standard PCA. The agreement across models does not suggest that the modeling choice is unimportant. But it motivated me to explore a step that in my experience seemed to consistently shape downstream representations across platforms before any model is fit: that is, HVG selection.
 
-## More context
-
-To take a step back, here is how I would recap my last post and break down the current question:
-
-- Premise 1: identifying axes that capture meaningful sources of biological variation vs those that reflect technical variation is critical as it informs interpretation of subsequent analyses.
-- Premise 2: There are several principled paradigms that address this challenge in the single-cell space. These frameworks make different assumptions about the data (for eg., the mean–variance relationship), and all rely on choices along the way (for eg., number of PCs for PCA, number of factors for NMF).
-- Premise 3: One such choice is how highly variable genes (HVGs) are selected to capture true drivers of biological diversity (cell-types, state-specific genes, biological processes) before dimensionality reduction.
-
 Why does HVG selection matter? PCA finds the directions of greatest variance. Including too many low-variance genes introduces noise and can dilute leading PCs, while including too few high-variance genes risks missing rare cell subtypes and subtle cellular states. There is also a practical consideration: computing PCA on 2-3k genes reduces memory and runtime compared to 20k genes. Similar idea with NMF.
 
 Here, I'll explore how the selection of highly variable genes (HVGs) and the framework it sits in impacts the resulting embedding space and representation of >2k malignant cells in a patient-derived dataset of H3K27M-mutant diffuse midline glioma (DMG).
@@ -171,13 +163,7 @@ But what if we were analyzing the dataset for the first time, without already kn
 
 To identify cell-types and states, a common next step is to cluster cells in the integrated embedding space and review differentially expressed genes (DEGs) for each cluster. Here, I use the Leiden algorithm for unsupervised graph-based clustering. To assess robustness (reproducibility), I used the adjusted Rand index (ARI) across 50 random subsamples, each containing 80% of the cells, over a range of clustering resolutions. I then selected the finest clustering, that is, the resolution with the most clusters, for which the ARI was at least 0.9 (indicating that the clusterings under subsampling agree almost completely, or 90% of the way from random chance to perfect agreement). I also referenced the variance ratio criterion (VRC), which was the highest for the coarsest clusterings (low Leiden resolutions). Thus, this approach favors the greatest number of clusters that remain stable under cell subsampling, and ideally, cells (ie cell states) show greater variation between clusters than within them.
 
-:::: {.small-text style="width: 100%;"}
-| Metric and goal | Equation | Notation |
-|:-----|:-------|:------|
-| **Leiden objective function (modularity)**<br>Finds clusters whose cells are more connected to each other than expected by chance; the resolution is the tuning parameter <span style="color: #E64B35;">γ</span>, and a higher <span style="color: #E64B35;">γ</span> gives more, smaller clusters | `<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mi>Q</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>m</mi></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow></munder><mrow><mo stretchy="true">[</mo><msub><mi>A</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><mi mathcolor="#E64B35" style="color: #E64B35;">γ</mi><mfrac><mrow><msub><mi>k</mi><mi>i</mi></msub><msub><mi>k</mi><mi>j</mi></msub></mrow><mrow><mn>2</mn><mi>m</mi></mrow></mfrac><mo stretchy="true">]</mo></mrow><mi>δ</mi><mo stretchy="false">(</mo><msub><mi>c</mi><mi>i</mi></msub><mo>,</mo><msub><mi>c</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></math>`{=html} | $A_{ij}$: edge weight between cells $i$ and $j$ in the nearest-neighbor graph<br>$k_i$: sum of the edge weights of cell $i$<br>$m$: total edge weight of the graph<br>$c_i$: cluster of cell $i$<br>$\delta(c_i, c_j)$: 1 if both cells are in the same cluster, 0 otherwise |
-| **Adjusted Rand index (ARI)**<br>Agreement between two clusterings of the same $n$ cells, corrected for chance (1 = identical, 0 = expected by chance) | $$\mathrm{ARI} = \frac{\sum_{ij} \binom{n_{ij}}{2} - \left[\sum_i \binom{a_i}{2} \sum_j \binom{b_j}{2}\right] / \binom{n}{2}}{\frac{1}{2}\left[\sum_i \binom{a_i}{2} + \sum_j \binom{b_j}{2}\right] - \left[\sum_i \binom{a_i}{2} \sum_j \binom{b_j}{2}\right] / \binom{n}{2}}$$ | $n_{ij}$: cells in both cluster $i$ of the subsample clustering and cluster $j$ of the full clustering<br>$a_i$, $b_j$: sizes of these clusters (counting only the subsampled cells)<br>$n$: number of subsampled cells |
-| **Variance ratio criterion (VRC, or Calinski–Harabasz index)**<br>Variation between clusters relative to variation within them (higher = better separated) | $$\mathrm{VRC} = \frac{\sum_{q=1}^{k} n_q \lVert \mu_q - \mu \rVert^2 / (k - 1)}{\sum_{q=1}^{k} \sum_{x \in C_q} \lVert x - \mu_q \rVert^2 / (n - k)}$$ | $k$: number of clusters<br>$n_q$, $\mu_q$: size and centroid of cluster $C_q$<br>$\mu$: centroid of all $n$ cells<br>$x$: a cell's position in the integrated embedding space (30 PCs) |
-::::
+Equations and notation for these metrics are linked [here](../supplementary/clustering-metrics.qmd).
 
 ::: {.light-content}
 ![](../assets/blog/single-cell-theory-vs-practice-1/leiden-sweep-light.png){fig-alt="(a) Clustering stability and (b) variance ratio criterion and number of clusters across Leiden resolutions for each method, with the chosen resolution in red." width="76%"}
@@ -246,19 +232,11 @@ As pointed to above, the putative intermediate OPC–AC L2 cells are split in th
 Of note, not many DEGs are identified as HVGs specifically by SCT qUMI only, with the exception of a few genes: this includes *TMSB4X* and *TAGLN2*, which are associated with cytoskeleton and cell migration function, and *LGALS3*, which encodes an oncogenic β-galactoside-binding lectin that has been hypothesized to drive glioma mesenchymal transition and immunosuppression. Other DEGs recapitulating this functional phenotype include genes linked to cellular adhesion and interactions with the ECM, for eg, *TNC* and *EMP1*, *NREP* which has been implicated in cell migration and TGF-β–related signaling, and *ITGA7*, an integrin gene encoding a functional laminin-binding receptor. In addition, 8 of the 12 cells Liu et al. annotated as MES-like are in the L2 cluster. Shown below, these DEGs are represented across a range of mean expression levels.
 
 ::: {.light-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/l2-expression-light.png){fig-alt="SCT qUMI UMAPs colored by z-scored expression of VIM, TMSB4X, TAGLN2 and NREP." width="76%"}
+![](../assets/blog/single-cell-theory-vs-practice-1/l2-genes-light.png){fig-alt="Left: the 44 genes up in L2 on the quasi-UMI mean-variance plot, colored by whether they are HVGs in SCT qUMI only, across methods, or in none. Right: SCT qUMI UMAPs colored by z-scored expression of (a) VIM, (b) TMSB4X, (c) TAGLN2 and (d) NREP." width="76%"}
 :::
 
 ::: {.dark-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/l2-expression-dark.png){fig-alt="SCT qUMI UMAPs colored by z-scored expression of VIM, TMSB4X, TAGLN2 and NREP." width="76%"}
-:::
-
-::: {.light-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/l2-mean-variance-light.png){fig-alt="The 44 genes up in L2 on the quasi-UMI mean-variance plot, colored by whether they are HVGs in SCT qUMI only, across methods, or in none." width="51%"}
-:::
-
-::: {.dark-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/l2-mean-variance-dark.png){fig-alt="The 44 genes up in L2 on the quasi-UMI mean-variance plot, colored by whether they are HVGs in SCT qUMI only, across methods, or in none." width="51%"}
+![](../assets/blog/single-cell-theory-vs-practice-1/l2-genes-dark.png){fig-alt="Left: the 44 genes up in L2 on the quasi-UMI mean-variance plot, colored by whether they are HVGs in SCT qUMI only, across methods, or in none. Right: SCT qUMI UMAPs colored by z-scored expression of (a) VIM, (b) TMSB4X, (c) TAGLN2 and (d) NREP." width="76%"}
 :::
 
 Another observation is that these DEGs seem to better delineate this putative intermediate cell state from the OPC-like lineage than from the AC-like lineage: *VIM*, *TMSB4X*, *LGALS3*, *TNC*, *EMP1*, and *ITGA7* are all upregulated relative to OPC-like cells, but not relative to AC-like cells. In the embedding space defined by SCT qUMI HVGs, however, the relationship is the reverse: there is clearer separation of these intermediate cells from AC-like cells than from OPC-like cells. Of the 15 nearest neighbors of each L2 cell in the SCT qUMI embedding space, on average 40.4% are in the OPC-like clusters (L4 and L6) and only 1.9% in the AC-like cluster (L1), while most of the rest (57.5%) are other L2 cells. In the other three embedding spaces, 15–19% of their neighbors are L1 cells.
@@ -403,8 +381,4 @@ apeglm        1.32.0
 
 ---
 
-::::: {.small-text}
-**A note on HVG selection in my last post:**
-
-In my [prior post](https://juliexian.github.io/posts/dimensionality.html) on dimensionality, I approximated GLM-PCA with Pearson residuals. But [more precisely…](../supplementary/hvg-selection-dimensionality.qmd)
-:::::
+A note on HVG selection in my last post: In my [prior post](https://juliexian.github.io/posts/dimensionality.html) on dimensionality, I approximated GLM-PCA with Pearson residuals. But [more precisely…](../supplementary/hvg-selection-dimensionality.qmd)

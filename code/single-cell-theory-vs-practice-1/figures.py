@@ -787,8 +787,13 @@ def l2_volcano(fig, n=13):
             ax.text(X + 0.15, Y[j], g, color=gtxt(g), ha="left", va="center", fontstyle="italic", fontsize=12)
 
 
-def l2_mean_variance(fig):
-    a = fig.subplots()
+def l2_genes(fig):
+    """Left: genes up in L2 on the quasi-UMI mean-variance plot. Right: expression of four of them on the SCT qUMI UMAP."""
+    left, right = fig.subfigures(1, 2, width_ratios=[1.62, 1], wspace=0.04)
+    for f in (left, right):
+        f.patch.set_alpha(0)
+    l2_expression(right)
+    a = left.subplots()
     mu, v = [pd.Series(q, genes) for q in QUMI]
     ok = (mu > 0) & (v > 0)
     g = UP
@@ -856,7 +861,7 @@ def l2_expression(fig):
     sg = (RES / "qsct/sct_genes.txt").read_text().split("\n")
     R = np.memmap(RES / "qsct/sct_residuals.f32", dtype=np.float32, mode="r").reshape(len(h), -1)
     assert (RES / "qsct/cells.txt").read_text().split() == list(h.index)
-    for ax, g, s in zip(fig.subplots(1, 4), ("VIM", "TMSB4X", "TAGLN2", "NREP"), "abcd"):
+    for ax, g, s in zip(fig.subplots(2, 2).flat, ("VIM", "TMSB4X", "TAGLN2", "NREP"), "abcd"):
         z = np.asarray(R[:, sg.index(g)], float)
         z = (z - z.mean()) / z.std()
         i = np.argsort(z)
@@ -1199,9 +1204,8 @@ FIGURES = {
     "leiden-umap": (W, 7.6),
     "leiden-hierarchy": (W, 8.2),
     "l2-cells": (W, 3.6),
-    "l2-mean-variance": (8, 5.6),
+    "l2-genes": (13.5, 7.2),
     "l2-volcano": (W, 5),
-    "l2-expression": (W, 3.9),
     "l2-markers": (10, 3.1),
     "variants-umap": (W, 23),
     "variants-qsct": (W, 9),
