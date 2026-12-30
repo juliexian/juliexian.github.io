@@ -43,16 +43,9 @@ Why does HVG selection matter? PCA finds the directions of greatest variance. In
 
 Here, I'll explore how the selection of highly variable genes (HVGs) and the framework it sits in impacts the resulting embedding space and representation of >2k malignant cells in a patient-derived dataset of H3K27M-mutant diffuse midline glioma (DMG).
 
-## The data
+## The data and intermediate cell states
 
 The malignant glioma cells from [Filbin et al. 2018](https://www.science.org/doi/10.1126/science.aao4750): six H3K27M-mutant DMG tumors profiled with Smart-seq2. The expression matrix (in TPM) was downloaded from [Broad Institute Single-Cell Portal](https://portals.broadinstitute.org/single_cell/study/single-cell-analysis-in-pediatric-midline-gliomas-with-histone-h3k27m-mutation) (GEO GSE102130); the RSEM expected read counts for the same cells published in [Liu et al. 2022](https://www.nature.com/articles/s41588-022-01236-3) was downloaded from GEO ([GSE184357](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184357)).
-
-See the original figures for the cell states and developmental hierarchy published in each paper:
-
-- [Filbin et al. 2018, *Science*](https://www.science.org/doi/10.1126/science.aao4750); Fig. 2 Intratumor heterogeneity in H3K27M-glioma.
-- [Liu et al. 2022, *Nature Genetics*](https://www.nature.com/articles/s41588-022-01236-3); Fig. 2 | Intratumoral transcriptional heterogeneity of H3-K27M DMGs.
-
-## Intermediate cell states
 
 The central question I wanted to explore in this post is: **How does HVG selection impact the representation and identification of transitional cell states?** Here, I define transitional cells as those that are along a developmental trajectory between a progenitor cell-type and a differentiated type. For H3K27M-mutant DMG tumors, this translates to tumor cells that fall along a continuum between stem-like, cycling oligodendrocyte progenitor (OPC)-like and the astrocytic (AC)-like and oligodendrocyte (OC)-like cells that the OPCs differentiate into.
 
@@ -67,14 +60,10 @@ First, I re-created the developmental hierarchy of tumor cells with the download
 :::
 
 ::: {.small-note}
-The developmental hierarchy falls along a stemness axis (y-axis: OPC-shared score − max(OC-like, AC-like)) and lineage axis (x-axis: OC-like score − AC-like score) based on Filbin et al 2018 Table S5 gene signatures. Each cell's score is its mean expression in log2(TPM/10+1) over the program's genes minus its mean over control genes matched by expression level. Published cell-state annotations were from recurring NMF programs, detailed in Liu et al. 2022. Intermediate cell boundaries are approximated in this post based on the stemness scores and are not ground truth thresholds for transitional cells.
+The developmental hierarchy falls along a stemness axis (y-axis: OPC-shared score − max(OC-like, AC-like)) and lineage axis (x-axis: OC-like score − AC-like score) based on Filbin et al 2018 Table S5 gene signatures. Each cell's score is its mean expression in log2(TPM/10+1) over the program's genes minus its mean over control genes matched by expression level. Published cell-state annotations were from recurring NMF programs, detailed in Liu et al. 2022. Intermediate cell boundaries are approximated here based on the stemness scores and are not ground truth thresholds for transitional cells.
 :::
 
-How does HVG selection shape the transcriptomic embedding space? And how does it subsequently impact our ability to identify intermediate OPC–AC and OPC–OC tumor cells?
-
-::: {.small-note}
-Note: In the rest of this post, I made the assumption that there may be a distinct transcriptional program (ie distinct set of differentially upregulated genes, such as those encoding transcription factors or differentiation cues) that is associated with this transitional state and can differentiate these cells from more OPC-like and AC-like or OC-like ones.
-:::
+How does HVG selection shape the transcriptomic embedding space? And how does it subsequently impact our ability to identify intermediate OPC–AC and OPC–OC tumor cells? In the rest of this post, I make the assumption that there is a distinct transcriptional program (ie distinct set of differentially expressed genes, such as those encoding transcription factors or differentiation cues) that is associated with this transitional state and can differentiate these cells from more OPC-like and AC-like or OC-like ones.
 
 ## HVG paradigms
 
@@ -116,7 +105,7 @@ We can visualize the identified HVGs from each method as a function of mean and 
 ![](../assets/blog/single-cell-theory-vs-practice-1/mean-variance-dark.png){fig-alt="Gene mean against variance for each of the four methods, on log scales, with the 2,000 selected HVGs in red and known cell-type and state markers named, from low expression to high (e.g. PDGFRA, GFAP, PLP1, MKI67)." width="76%"}
 :::
 
-All HVG selection methods identify canonical cell lineage marker genes, for eg, *PDGFRA* and *GPR17* for OPCs (plus *OLIG1* with SCT qUMI only), *GFAP*, *AQP4*, and *VIM* for ACs, and *MBP* and *PLP1* for OCs. They also all identify proliferation genes (*TOP2A* and *MKI67*) and some cell state markers (for eg, *STMN2* is a marker of the neural progenitor (NPC)-like state in glioblastoma, [Neftel et al. 2019](https://www.cell.com/cell/fulltext/S0092-8674%2819%2930687-7)). Of note, these marker genes are more highly expressed across the tumor cells. Conversely, for genes with lower mean expression, the choice of method seems to matter more: for eg, *CA9* (encoding carbonic anhydrase IX, a direct target of HIF-driven hypoxic signaling) is selected by VST reads only, *EMP1* (a marker of mesenchymal-like state) by all but SCT reads, *KLK6* (mature OCs) by Disp reads only, and *WIF1* (Wnt inhibitor, ACs) by VST reads and SCT reads. Some genes with higher mean expression are method-dependent too: *NREP* (encoding neuronal regeneration related protein, linked to cell migration) is selected by VST reads and SCT qUMI.
+All HVG selection methods identify canonical cell lineage marker genes, for eg, *PDGFRA* and *GPR17* for OPCs (plus *OLIG1* with SCT qUMI only), *GFAP*, *AQP4*, and *VIM* for ACs, and *MBP* and *PLP1* for OCs. They also all identify proliferation genes (*TOP2A* and *MKI67*) and some cell state markers (for eg, *STMN2* is a marker of the neural progenitor (NPC)-like state in glioblastoma). Of note, these marker genes are more highly expressed across the tumor cells. Conversely, for genes with lower mean expression, the choice of method seems to matter more: for eg, *CA9* (encoding carbonic anhydrase IX, a direct target of HIF-driven hypoxic signaling) is selected by VST reads only, *EMP1* (a marker of mesenchymal-like state) by all but SCT reads, *KLK6* (mature OCs) by Disp reads only, and *WIF1* (Wnt inhibitor, ACs) by VST reads and SCT reads. Some genes with higher mean expression are method-dependent too: *NREP* (encoding neuronal regeneration related protein, linked to cell migration) is selected by VST reads and SCT qUMI.
 
 Next, I used the selected HVGs as the features for PCA for each respective method and assessed the embedding space after Harmony integration (with 30 PCs, well past where the variance explained leveled off). Shown below are variance explained from PCA, the UMAP of the resulting integrated embedding spaces, and interpretation of the first two PCs for each.
 
@@ -174,9 +163,7 @@ We can also visualize in the UMAP embedding space that the different tumor sampl
 ![](../assets/blog/single-cell-theory-vs-practice-1/umaps-dark.png){fig-alt="UMAPs after Harmony for the four methods, colored by (a) tumor sample and (b) annotated cell state." width="76%"}
 :::
 
-So, taken together, even though the various HVG selection methods identified different genes, integration and dimensionality reduction on these feature subsets still enabled identification of conserved cell states across samples in H3K27M DMGs.
-
-This may reflect the highly correlated structure of transcriptional regulation, in which different feature sets capture similar major axes of biological variation. Or alternatively, the 239 HVGs shared across all methods (which include many lineage and proliferation markers) may be sufficient to distinguish these broad states. Or perhaps both explanations may contribute.
+So, taken together, even though the various HVG selection methods identified different genes, integration and dimensionality reduction on these feature subsets still enabled identification of conserved cell states across samples in H3K27M DMGs. This may reflect the highly correlated structure of transcriptional regulation, in which different feature sets capture similar major axes of biological variation. Or alternatively, the 239 HVGs shared across all methods (which include many lineage and proliferation markers) may be sufficient to distinguish these broad states. Or perhaps both explanations may contribute.
 
 But what if we were analyzing the dataset for the first time, without already known cell-state annotations? And what about our intermediate cells, representing a relatively more nuanced state–how do the embedding spaces impact our ability to identify these cells?
 
@@ -390,10 +377,6 @@ The 500 and 1k HVGs are all in the baseline 2k HVGs, so they add no new genes; g
 ![](../assets/blog/single-cell-theory-vs-practice-1/variants-residual-variance-dark.png){fig-alt="SCT qUMI: geometric mean quasi-UMIs per cell against Pearson residual variance, with the HVGs that are not in the baseline colored by variant. Genes new with extra variance mostly have a low mean and a residual variance below 1; genes new with 5,000 and then 10,000 HVGs lie in successive bands below the baseline HVGs." width="76%"}
 :::
 
-::: {.small-note}
-Colors are as in panel d above. The 12 baseline HVGs with the highest residual variance are named, along with the 3 newly selected HVGs with the highest residual variance for each perturbation, in the respective color.
-:::
-
 Next, I performed Leiden clustering in each respective embedding space, with the same stability criteria for selecting the clustering resolution as above. I also highlight the previously explored L2 putative OPC-AC transitional cells (from the "baseline") across new embeddings.
 
 ::: {.light-content}
@@ -432,7 +415,7 @@ A few months back, I attended an inspiring talk by [Mariella Filbin](https://www
 
 ## Conclusions
 
-Targeting this plasticity entails understanding why differentiation (and de-differentiation) occurs and starts with identifying the transitional cell populations themselves. But, would I have been able to identify these putative OPC–AC intermediate cells across embedding spaces from different HVG selection methods, with different clustering algorithms, or at a higher Leiden clustering resolution based on a different set of stability and variance metrics, or sub-clustering within the main cell-types themselves (within AC-like for eg)? If this transitional cell state truly has a distinct transcriptional profile, then I am inclined to expect I would. And if multiple methods converge on the same conclusion, then to me, it demonstrates robustness and further evidence of biological validity. And in the end, validation of an intermediate, transitional cell state will still require orthogonal evidence through experimental studies. But a takeaway I hoped to communicate in this post is that the embedding space is shaped by the method used to define it, in addition to the choices that are guided by but not dependent on optimizing metrics along the way. So, do theoretical approaches make an empirical difference? I am inclined to say it starts with defining the empirical difference you want to measure and interpreting its difference in the context relevant to the underlying biology at hand.
+Targeting this plasticity entails understanding why differentiation (and de-differentiation) occurs and starts with identifying the transitional cell populations themselves. But, would I have been able to identify these putative OPC–AC intermediate cells across embedding spaces from different HVG selection methods, with different clustering algorithms, or at a higher Leiden clustering resolution based on a different set of stability and variance metrics, or sub-clustering within the main cell-types themselves (within AC-like for eg)? If this transitional cell state truly has a distinct transcriptional profile, then I am inclined to expect I would. And if multiple methods converge on the same conclusion, then to me, it demonstrates robustness and further evidence of biological validity. And in the end, validation of an intermediate, transitional cell state will still require orthogonal evidence through experimental studies. But a takeaway I hoped to communicate in this post is that the embedding space is shaped by the method used to define it, in addition to the choices that are guided by (not dependent on) metrics along the way. So, do theoretical approaches make an empirical difference? I am inclined to say it starts with defining the empirical difference you want to measure and interpreting its difference in the context relevant to the underlying biology at hand.
 
 ---
 
