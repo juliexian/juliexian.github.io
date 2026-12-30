@@ -47,17 +47,10 @@ Here, I'll explore how the selection of highly variable genes (HVGs) and the fra
 
 The malignant glioma cells from [Filbin et al. 2018](https://www.science.org/doi/10.1126/science.aao4750): six H3K27M-mutant DMG tumors profiled with Smart-seq2. The expression matrix (in TPM) was downloaded from [Broad Institute Single-Cell Portal](https://portals.broadinstitute.org/single_cell/study/single-cell-analysis-in-pediatric-midline-gliomas-with-histone-h3k27m-mutation) (GEO GSE102130); the RSEM expected read counts for the same cells published in [Liu et al. 2022](https://www.nature.com/articles/s41588-022-01236-3) was downloaded from GEO ([GSE184357](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184357)).
 
-::: {.light-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/filbin2018-fig2-light.png){fig-alt="Figure 2 of Filbin et al. 2018. (A, B) Heatmaps of four expression programs across 2,259 cells. (C) Lineage score against stemness score, with cycling cells at the undifferentiated apex between the AC-like and OC-like arms. (D) Tissue stains of APOE, PDGFRA and Ki-67." width="76%"}
-:::
+See the original figures for the cell states and developmental hierarchy published in each paper:
 
-::: {.dark-content}
-![](../assets/blog/single-cell-theory-vs-practice-1/filbin2018-fig2-dark.png){fig-alt="Figure 2 of Filbin et al. 2018. (A, B) Heatmaps of four expression programs across 2,259 cells. (C) Lineage score against stemness score, with cycling cells at the undifferentiated apex between the AC-like and OC-like arms. (D) Tissue stains of APOE, PDGFRA and Ki-67." width="76%"}
-:::
-
-::: {.small-note}
-This figure is from: [Filbin et al. 2018, *Science*](https://www.science.org/doi/10.1126/science.aao4750); Fig. 2 Intratumor heterogeneity in H3K27M-glioma.
-:::
+- [Filbin et al. 2018, *Science*](https://www.science.org/doi/10.1126/science.aao4750); Fig. 2 Intratumor heterogeneity in H3K27M-glioma.
+- [Liu et al. 2022, *Nature Genetics*](https://www.nature.com/articles/s41588-022-01236-3); Fig. 2 | Intratumoral transcriptional heterogeneity of H3-K27M DMGs.
 
 ## Intermediate cell states
 
